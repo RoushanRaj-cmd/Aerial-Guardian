@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aerial-guardian"
+version = "1.0.0"
+description = "Edge-optimized multi-object tracking pipeline for high-altitude UAV footage using SAHI, YOLOv11, and homography ego-motion compensation."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24.0,<2.3.0",
+    "opencv-python-headless>=4.9.0",
+    "ultralytics>=8.3.0",
+    "sahi>=0.11.18",
+    "norfair>=2.2.0",
+    "onnx>=1.16.0",
+    "onnxruntime>=1.18.0",
+    "openvino>=2024.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+aerial-guardian = "aerial_guardian.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

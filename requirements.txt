@@ -1,7 +1,8 @@
-opencv-python
-ultralytics
-numpy
-sahi
-norfair
-onnx
-openvino
+numpy>=1.24.0,<2.3.0
+opencv-python-headless>=4.9.0
+ultralytics>=8.3.0
+sahi>=0.11.18
+norfair>=2.2.0
+onnx>=1.16.0
+onnxruntime>=1.18.0
+openvino>=2024.0.0

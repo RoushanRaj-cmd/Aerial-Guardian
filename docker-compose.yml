@@ -1,0 +1,8 @@
+services:
+  aerial-guardian:
+    build: .
+    volumes:
+      - ./models:/app/models
+      - ./VisDrone2019-MOT-val:/app/VisDrone2019-MOT-val:ro
+      - ./output_videos:/app/output_videos
+    command: ["run", "--input-dir", "VisDrone2019-MOT-val/sequences", "--output-dir", "output_videos"]

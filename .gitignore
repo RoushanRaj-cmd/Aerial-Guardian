@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Model weights & compiled artifacts (generated via export CLI)
+*.pt
+*.onnx
+*.engine
+*_openvino_model/
+models/
+
+# Datasets & video outputs
+VisDrone2019-MOT-val/
+*.zip
+output_videos*/
+*.mp4
+*.avi
+.env

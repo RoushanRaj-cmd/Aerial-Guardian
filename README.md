@@ -1,59 +1,97 @@
-# The Aerial Guardian
+# Aerial Guardian
 
-An advanced, edge-optimized Multi-Object Tracking (MOT) pipeline designed specifically for high-altitude drone footage. Built to overcome the unique computer vision hurdles of UAV platforms: extremely small target sizes, heavy camera rotation/panning (ego-motion), and edge-hardware CPU constraints.
+[![CI](https://github.com/RoushanRaj-cmd/Aerial-Guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/RoushanRaj-cmd/Aerial-Guardian/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Output videos: https://drive.google.com/drive/folders/1HvsfIYDQLJFm8PuLxsavAKMFKYiBnaUD?usp=sharing
+Edge-oriented multi-object tracking (MOT) pipeline built for high-altitude UAV video streams (VisDrone). Addresses three coupled failure modes on airborne platforms: 10–15 px targets lost under naive downscaling, severe camera pan/rotation (ego-motion), and CPU-only inference budgets.
 
-## 🚀 Key Features & Architecture
+Sample tracked output videos: [Google Drive](https://drive.google.com/drive/folders/1HvsfIYDQLJFm8PuLxsavAKMFKYiBnaUD?usp=sharing)
 
-### 1. High-Altitude Detection: Slicing Aided Hyper Inference (SAHI)
-Drones capture massive resolution imagery where targets (cars, people) may only be 10-15 pixels wide. Standard downscaling completely destroys these features.
-- We utilize **SAHI** with a `yolov8` backend (`yolo11n.onnx`). 
-- By mathematically slicing a 720p base resolution frame into exactly 4 non-overlapping `640x640` patches, we process tiny targets at their native resolution without redundant CPU overload.
+## Architecture
 
-### 2. Edge Hardware Engineering: Inference Throttling
-Running native neural networks frame-by-frame on CPU edge devices (like a Ryzen 3 or Raspberry Pi) yields `<1 FPS`.
-- To counter this, we implemented an **Inference Interval** loop. YOLO inference only executes once every 4 frames.
-- For the skipped frames, we bypass the AI engine entirely and extrapolate positions using an "Artificial Life Support" Kalman loop, pushing **>120 FPS** on intermediate frames to dramatically smooth the video output.
-
-### 3. Drone Ego-Motion Mitigation
-Drones constantly pan and rotate, which causes standard trackers to glitch, creating "ghost boxes" or heavily zigzagging trajectory tails.
-- We implemented Norfair's **MotionEstimator** utilizing a **Homography Transformation**.
-- This calculates affine background drift using OpenCV CPU logic, instantly anchoring all tracking predictions against the drone's rotation and zoom.
-
-### 4. End-to-End Analytics Layer
-We expanded the pipeline beyond simple bounding boxes to extract real-world telemetry:
-- **Persistent Thermal Heatmaps:** A Numpy matrix automatically paints high-density traffic areas. A thermal decay rate naturally cools down older traffic zones.
-- **Speed Estimation:** Because the drone's ego-motion is mathematically isolated, the pipeline accurately calculates the *true* physical pixel speed (`px/s`) of tracked vehicles.
-
-## 📊 Performance Metrics
-- **Hardware Target**: CPU-Only Edge Devices (Ryzen 3, 8GB RAM)
-- **Model Size**: Ultralytics YOLOv11 Nano (~6 MB)
-- **Throttled Interpolation Speed**: ~120 FPS
-- **Tracking Engine**: Norfair (Kalman Filter-based)
-- **Base Resolution Constraint**: 1280x720 (Exactly four 640x640 inference patches)
-
-## 💻 Quick Start
-
-**1. Install Dependencies**
-```bash
-pip install -r requirements.txt
-pip install onnx openvino gdown
+```mermaid
+flowchart LR
+    F["720p UAV Frame"] --> S["SAHI Slicer\n4 x 640x640 Patches"]
+    F --> CMC["Homography MotionEstimator\n(Camera Ego-Motion)"]
+    S -->|Every 4th Frame| Y["YOLOv11n ONNX / OpenVINO\n(~6 MB Footprint)"]
+    Y --> T["Norfair Kalman Tracker"]
+    CMC --> T
+    F -->|Skipped Frames| T
+    T --> H["Decaying Traffic Heatmap\n& Speed Estimator (px/s)"]
+    H --> OUT["Annotated MP4 Output"]
 ```
 
-**2. Download the Dataset**
+## Engineering Notes
+
+- **4-Patch SAHI Tiling:** Resizing inputs to `1280x720` allows `640x640` non-overlapping SAHI slices to cover the frame in exactly four tiles without redundant border overlap, preserving small pedestrian and vehicle features.
+- **Interleaved Inference + Kalman Extrapolation:** Running full SAHI detection on every frame on a Ryzen 3 CPU drops throughput below 1 FPS. Running detection every 4th frame and propagating tracks with Norfair's Kalman filter (offsetting the missed-frame `hit_counter` decay on non-inference frames) reaches >120 FPS on interpolated frames.
+- **Homography Ego-Motion Compensation:** OpenCV keypoint homography (`HomographyTransformationGetter`) anchors track predictions against camera pan, tilt, and zoom so static vehicles do not drift or trigger ID switches.
+- **Telemetry Overlay:** Computes ego-motion-isolated target speed (`px/s`), resets glitch jumps (>150 px/frame), and maintains an exponentially decaying density heatmap (`decay = 0.80`).
+
+## Measured Setup & Metrics
+
+| Parameter | Value |
+|---|---|
+| Target Hardware | CPU-only edge host (Ryzen 3, 8 GB RAM) |
+| Detector | Ultralytics YOLOv11 Nano (~6 MB) compiled to ONNX / OpenVINO |
+| Base Resolution | `1280x720` (4 non-overlapping `640x640` SAHI tiles) |
+| Inference Stride | 1 detection per 4 frames |
+| Non-Inference Frame Speed | >120 FPS (Kalman interpolation) |
+| Tracked Classes | Person, Bicycle, Car, Motorcycle, Bus, Truck |
+
+## Project Structure
+
+```text
+.
+├── src/aerial_guardian/
+│   ├── analytics.py      # Trajectory speed estimation & decaying heatmap
+│   ├── cli.py            # `aerial-guardian` CLI (export & run subcommands)
+│   ├── config.py         # Typed PipelineConfig dataclass
+│   ├── detector.py       # SAHI model loader & Norfair detection adapter
+│   ├── export.py         # YOLOv11 -> ONNX / OpenVINO compiler
+│   └── pipeline.py       # Interleaved tracking & video annotation loop
+├── tests/                # Unit tests for analytics, filtering, config, CLI
+├── export_model.py       # Convenience wrapper -> `aerial-guardian export`
+├── sahi_pipeline.py      # Convenience wrapper -> `aerial-guardian run`
+├── Dockerfile
+├── docker-compose.yml
+└── pyproject.toml
+```
+
+## Quickstart
+
+### Local
+
 ```bash
+pip install -e ".[dev]"
+
+# 1. Export YOLOv11n weights to ONNX and OpenVINO (downloads yolo11n.pt automatically)
+aerial-guardian export --formats onnx openvino --output-dir models
+
+# 2. Download VisDrone2019-MOT-val sequences
+pip install gdown
 gdown 1rqnKe9IgU_crMaxRoel9_nuUsMEBBVQu
 unzip VisDrone2019-MOT-val.zip
+
+# 3. Run tracking (headless by default; pass --display for a live window)
+aerial-guardian run \
+  --input-dir VisDrone2019-MOT-val/sequences \
+  --output-dir output_videos \
+  --model models/yolo11n.onnx \
+  --interval 4
 ```
 
-**3. Compile Models**
-Standard PyTorch (`.pt`) is not optimized for Edge CPUs. Run the compiler script to natively convert the weights to C++ architectures:
+### Docker
+
 ```bash
-python export_model.py
+docker compose run --rm aerial-guardian export --formats onnx --output-dir models
+docker compose up --build
 ```
 
-**4. Execute the Pipeline**
+## Testing & Linting
+
 ```bash
-python sahi_pipeline.py
+ruff check src tests
+pytest -v
 ```

@@ -12,31 +12,9 @@ Sample tracked output videos: [Google Drive](https://drive.google.com/drive/fold
 
 ## System Architecture
 
-```mermaid
----
-config:
-  flowchart:
-    htmlLabels: false
-    padding: 18
----
-flowchart TB
-    IN["1. UAV Frame Sequence\nVisDrone JPG Frames"] --> RESIZE["2. 720p Resize\n1280 x 720 Frame"]
-    RESIZE --> CMC["3. Camera Motion Comp\nOpenCV Homography"]
-    RESIZE --> GATE{"4. Stride Gate\nidx % 4 == 0?"}
-
-    GATE -->|"Inference Frame"| SAHI["5a. SAHI 4-Tile Slicer\n4 x 640x640 Patches"]
-    SAHI --> YOLO["YOLOv11n ONNX/OpenVINO\n~6 MB Edge Model"]
-    YOLO --> FILTER["Class Filter\nPerson & Vehicles"]
-
-    GATE -->|"Skipped Frame"| SKIP["5b. Skip Detector\nKalman Extrapolation"]
-
-    FILTER --> TRACK["6. Norfair Tracker\nKalman + CMC"]
-    SKIP --> TRACK
-    CMC --> TRACK
-
-    TRACK --> TELEM["7. Telemetry Overlay\nSpeed & Heatmap"]
-    TELEM --> OUT["8. Annotated MP4"]
-```
+<p align="center">
+  <img src="docs/architecture.svg" alt="Aerial Guardian Pipeline Architecture" width="100%" />
+</p>
 
 ---
 

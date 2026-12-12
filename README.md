@@ -13,24 +13,29 @@ Sample tracked output videos: [Google Drive](https://drive.google.com/drive/fold
 ## System Architecture
 
 ```mermaid
+---
+config:
+  flowchart:
+    htmlLabels: false
+    padding: 18
+---
 flowchart TB
-    IN["1. Raw UAV Frame Sequence<br/>(VisDrone JPG Frames)"] --> RESIZE["2. 720p Normalization<br/>Resize to 1280 x 720"]
+    IN["1. UAV Frame Sequence\nVisDrone JPG Frames"] --> RESIZE["2. 720p Resize\n1280 x 720 Frame"]
+    RESIZE --> CMC["3. Camera Motion Comp\nOpenCV Homography"]
+    RESIZE --> GATE{"4. Stride Gate\nidx % 4 == 0?"}
 
-    RESIZE --> CMC["3. Camera Motion Compensation<br/>OpenCV Keypoints + Homography"]
-    RESIZE --> GATE{"4. Frame Stride Gate<br/>idx % 4 == 0 ?"}
+    GATE -->|"Inference Frame"| SAHI["5a. SAHI 4-Tile Slicer\n4 x 640x640 Patches"]
+    SAHI --> YOLO["YOLOv11n ONNX/OpenVINO\n~6 MB Edge Model"]
+    YOLO --> FILTER["Class Filter\nPerson & Vehicles"]
 
-    GATE -->|Yes - Inference Frame| SAHI["5a. SAHI 4-Tile Slicer<br/>4 x 640x640 Patches"]
-    SAHI --> YOLO["YOLOv11n ONNX / OpenVINO<br/>(~6 MB Edge Runtime)"]
-    YOLO --> FILTER["Class Filter<br/>Person & Vehicle IDs"]
+    GATE -->|"Skipped Frame"| SKIP["5b. Skip Detector\nKalman Extrapolation"]
 
-    GATE -->|No - Skipped Frame| SKIP["5b. Bypass Detector<br/>Kalman Extrapolation"]
-
-    FILTER --> TRACK["6. Norfair Kalman Tracker<br/>Mean Euclidean Association"]
+    FILTER --> TRACK["6. Norfair Tracker\nKalman + CMC"]
     SKIP --> TRACK
     CMC --> TRACK
 
-    TRACK --> TELEM["7. Telemetry & Overlay<br/>Speed px/s + Thermal Heatmap"]
-    TELEM --> OUT["8. Annotated MP4 Video"]
+    TRACK --> TELEM["7. Telemetry Overlay\nSpeed & Heatmap"]
+    TELEM --> OUT["8. Annotated MP4"]
 ```
 
 ---
